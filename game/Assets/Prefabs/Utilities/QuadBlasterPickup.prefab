@@ -1,0 +1,103 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &8255572043404052346
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 1845547216267732742, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.06
+      objectReference: {fileID: 0}
+    - target: {fileID: 1845547216267732742, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.06
+      objectReference: {fileID: 0}
+    - target: {fileID: 3832783115731496387, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_Name
+      value: QuadBlasterPickup
+      objectReference: {fileID: 0}
+    - target: {fileID: 4403537836047371883, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: glowMaxAlpha
+      value: 0.673
+      objectReference: {fileID: 0}
+    - target: {fileID: 4403537836047371883, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: glowMaxScale
+      value: 1.7
+      objectReference: {fileID: 0}
+    - target: {fileID: 4403537836047371883, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: glowMinAlpha
+      value: 0.356
+      objectReference: {fileID: 0}
+    - target: {fileID: 4403537836047371883, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: glowMinScale
+      value: 1.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4403537836047371883, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: weaponPrefab
+      value: 
+      objectReference: {fileID: 459499254492651582, guid: b218f612719116549b5631ed4ea83216, type: 3}
+    - target: {fileID: 4403537836047371883, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: glowPulseSpeed
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 4403537836047371883, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: announcementTitle
+      value: Quad Blaster
+      objectReference: {fileID: 0}
+    - target: {fileID: 4403537836047371883, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: announcementSubtitle
+      value: 4x the DPS!
+      objectReference: {fileID: 0}
+    - target: {fileID: 4418882598665696690, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.03079
+      objectReference: {fileID: 0}
+    - target: {fileID: 4418882598665696690, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.02301
+      objectReference: {fileID: 0}
+    - target: {fileID: 4418882598665696690, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4418882598665696690, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4418882598665696690, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4418882598665696690, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4418882598665696690, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4418882598665696690, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4418882598665696690, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4418882598665696690, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6292020320635281890, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: f1d082be97e036149996826643aff7af, type: 3}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: b04641c0c31d2f34e8098481001c69ed, type: 3}

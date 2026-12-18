@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e1072f9e44fe9a4581c6d6f5ac8fd76, type: 3}
+  m_Name: AsteroidMedium
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyData
+  displayName: Medium Asteroid
+  maxHealth: 15
+  contactDamage: 20
+  scale: 1
+  speedMin: 1.1
+  speedMax: 2.2
+  spinMin: -60
+  spinMax: 60
+  sprites:
+  - {fileID: 21300000, guid: 559ec1b4fbfd7f044ab60f8c01302ae3, type: 3}
+  - {fileID: 21300000, guid: 0a4d3650e21d29e4bbf06566e8d33e97, type: 3}
+  deathEffectPrefab: {fileID: 0}
+  splitInto: {fileID: 11400000, guid: ea81a5b9fafa26147bc08aac0bfc3333, type: 2}
+  splitCount: 2
+  splitSpeedMultiplier: 1
+  splitSpreadDegrees: 35
+  splitBurstSpeed: 2
+  splitBurstDuration: 0.4
+  canShoot: 1
+  fireIntervalMin: 2.8
+  fireIntervalMax: 4
+  shotsPerVolley: 1
+  volleySpreadDegrees: 0
+  leadFactor: 1
+  aimErrorDegrees: 6
+  projectileSpeed: 2.1
+  projectileDamage: 8
+  projectileLifetime: 4
+  chargeTime: 0.45
+  shooterTint: {r: 1, g: 0.55, b: 0.75, a: 1}
+  chargeTint: {r: 1, g: 0.2, b: 1, a: 1}
+  shooterBonusReward: 1
+  reward: 2

@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asteroids-rl"
+version = "0.1.0"
+description = "Środowisko Gymnasium dla gry Asteroids RL (most TCP do Unity) + replaye"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "gymnasium>=1.0"]
+
+[project.optional-dependencies]
+viewer = ["matplotlib>=3.8"]
+
+[tool.setuptools]
+packages = ["asteroids_rl"]

@@ -1,0 +1,5 @@
+# Makra atrybutów (git pozwala je definiować tylko w głównym .gitattributes).
+# Binaria trzymamy jako zwykłe pliki (bez Git LFS) - projekt jest mały.
+[attr]lfs               -text
+[attr]unity-json        eol=lf linguist-language=json
+[attr]unity-yaml        merge=unityyamlmerge eol=lf linguist-language=yaml
