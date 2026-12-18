@@ -16,7 +16,6 @@ python/asteroids_rl/        pakiet Pythona: środowisko Gymnasium, połączenie 
 python/scripts/             check_env.py (testy), run_baselines.py (ewaluacja baseline'ów),
                             replay.py (podgląd/odtwarzanie zapisów), replay_gui.py (okno przeglądarki
                             replayów), record_demo.py (przykład nagrywania)
-Replaye.bat                 uruchamia okienkową przeglądarkę replayów (dwuklik)
 replays/                    zapisy przebiegu gry (*.replay.jsonl.gz)
 results/                    wyniki (CSV)
 report/                     raport LaTeX
@@ -111,7 +110,7 @@ for epoch in range(1000):
 # ścieżka zapisanego pliku: env.last_path oraz info["replay_path"] w ostatnim kroku epizodu
 ```
 
-Oglądanie – program okienkowy: dwuklik w `Replaye.bat` (albo `python\.venv\Scripts\python.exe python\scripts\replay_gui.py [KATALOG]`).
+Oglądanie – program okienkowy: `python python\scripts\replay_gui.py [KATALOG]`.
 
 - Domyślnie otwiera katalog `../ppo/wyniki` i przeszukuje go razem z podkatalogami.
 - Tabela pokazuje nagrania z numerem aktualizacji uczenia, ziarnem, czasem gry, zwrotem i zestrzeleniami. Kliknięcie nagłówka sortuje.

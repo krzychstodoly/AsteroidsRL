@@ -4,7 +4,7 @@ Projekt z przedmiotu „Uczenie się ze wzmocnieniem” (WEiI PRz, 2026/2027).
 
 | Katalog | Zawartość |
 |---|---|
-| [`game/`](game/) | gra 2D w Unity 6 jako środowisko RL: most TCP Unity↔Python, pakiet `asteroids_rl` (Gymnasium), agenci bazowi, zapis i odtwarzanie replayów, przeglądarka replayów (`game/Replaye.bat`) |
+| [`game/`](game/) | gra 2D w Unity 6 jako środowisko RL: most TCP Unity↔Python, pakiet `asteroids_rl` (Gymnasium), agenci bazowi, zapis i odtwarzanie replayów, przeglądarka replayów (`game/python/scripts/replay_gui.py`) |
 | [`ppo/`](ppo/) | implementacja PPO od zera (NumPy): aktor-krytyk, GAE, wiele instancji gry, eksperymenty, wykresy, curriculum |
 
 Szczegóły: [`game/README.md`](game/README.md) (środowisko) i [`ppo/README.md`](ppo/README.md) (uczenie).
@@ -21,6 +21,6 @@ Szczegóły: [`game/README.md`](game/README.md) (środowisko) i [`ppo/README.md`
    pip install -r requirements.txt
    python -m scripts.train --config configs/asteroids_tylko_przetrwanie.json --steps 35000000 --out wyniki/przetrwanie/seed0
    ```
-3. Podgląd nagranych epizodów: `game\Replaye.bat`.
+3. Podgląd nagranych epizodów: `python game/python/scripts/replay_gui.py`.
 
 Grafiki „Lunar Lander” są w domenie publicznej (CC0, mattwalkden.itch.io).
