@@ -1,0 +1,781 @@
+\documentclass[12pt]{article}
+\usepackage{float}
+\input{article_style.tex}
+\setlength{\emergencystretch}{3em}
+
+\title{Raport projektowy\\Uczenie się ze wzmocnieniem}
+\author{Wojciech Bednarczyk}
+\date{2026/2027}
+
+% ---------------------------------------------------------------------
+% Link do repozytorium - zmień w jednym miejscu
+\newcommand{\repourl}{\url{https://github.com/LOGIN/AsteroidsRL}}
+% skróty
+\newcommand{\obs}[1]{\texttt{#1}}
+\newcommand{\todo}[1]{\textcolor{RLWarning}{\textbf{[do uzupełnienia: #1]}}}
+% Zrzut ekranu: jeśli plik istnieje - wstawiamy go, inaczej ramka z opisem, co ma się na nim znaleźć.
+% \zrzut{plik}{szerokość}{podpis}{co pokazać}{etykieta}
+\newcommand{\zrzut}[5]{%
+\begin{figure}[H]
+\centering
+\IfFileExists{#1}{\includegraphics[width=#2\textwidth]{#1}}{%
+\fbox{\parbox{#2\textwidth}{\centering\vspace{1.2cm}\textbf{Miejsce na zrzut ekranu}\\[0.2cm]
+\small\texttt{\detokenize{#1}}\\[0.2cm]#4\vspace{1.2cm}}}}
+\caption{#3}
+\label{#5}
+\end{figure}}
+% Materiał wideo: ramka z linkiem
+\newcommand{\wideo}[3]{%
+\noindent\fbox{\parbox{0.96\textwidth}{\textbf{#1}\\ \small #2\\ Link: #3}}\par\medskip}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Informacje podstawowe}
+
+\begin{center}
+\begin{tabular}{p{0.34\textwidth}p{0.56\textwidth}}
+\toprule
+Element & Informacja \\
+\midrule
+Imię i nazwisko & Wojciech Bednarczyk \\
+Numer albumu & 179449 \\
+Kierunek/specjalność & Informatyka/Sztuczna Inteligencja \\
+Tytuł projektu & Zastosowanie metody PPO w środowisku ciągłym \\
+Link do repozytorium & \repourl \\
+Data oddania & 15.11.2026 \\
+Status & pierwsza działająca wersja; trwają eksperymenty \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =====================================================================
+\section{Temat i cel projektu}
+
+\subsection{Opis problemu}
+
+Projekt dotyczy własnoręcznie stworzonej gry 2D w silniku Unity, w której gracz steruje
+statkiem kosmicznym poruszającym się po nieograniczonej planszy (kamera podąża za statkiem).
+Na statek nacierają asteroidy, które może zestrzeliwać lub przed którymi musi uciekać; część
+z nich sama strzela do statku. Po około 35~sekundach gry pojawiają się \textbf{łowcy} --
+przeciwnicy szybsi od statku, którzy krążą wokół niego i strzelają; przed łowcą nie da się
+uciec, trzeba go zestrzelić. Podczas rozgrywki pojawiają się także power-upy dwóch typów:
+dodatkowe życie oraz nowa broń. Bronie różnią się siłą, więc złapanie power-upu może być
+korzystne (gdy gracz ma słabszą broń) lub niekorzystne (gdy ma już lepszą i zastąpi ją gorszą).
+Trudność gry rośnie z czasem (wytrzymałość, prędkość i liczba przeciwników), więc każda
+rozgrywka w końcu kończy się zniszczeniem statku -- pytanie brzmi, jak długo agent potrafi przetrwać.
+
+Zadanie polega na wytrenowaniu agenta, który samodzielnie steruje statkiem w tym środowisku,
+korzystając z algorytmu PPO (\emph{Proximal Policy Optimization}) zaimplementowanego od zera
+w bibliotece NumPy. Stan gry jest ciągły (pozycje, prędkości, czas), a agent obserwuje go
+przez wektor 182 liczb rzeczywistych.
+
+\subsection{Cel agenta}
+
+Głównym celem agenta jest \textbf{przetrwanie jak najdłużej}. Aby to osiągnąć, musi unikać
+kolizji i pocisków, zestrzeliwać przeciwników, którzy mu zagrażają (zwłaszcza łowców), oraz
+rozsądnie wybierać, które power-upy zbierać, a które pominąć. Zestrzeliwanie asteroid jest
+celem pomocniczym: służy oczyszczaniu drogi, a nie zdobywaniu punktów.
+
+W pierwszych eksperymentach agent był nagradzany głównie za zestrzelenia. Okazało się, że
+uczy się wtedy „zbierać punkty” kosztem przeżycia (rozdz.~\ref{sec:wyniki}). Dlatego
+podstawową miarą jakości jest teraz średni czas przeżycia w ewaluacji, a liczba
+zestrzelonych asteroid i łowców jest miarą dodatkową.
+
+Działanie agenta uznajemy za skuteczne, jeśli po treningu przeżywa wyraźnie dłużej niż agent
+losowy i strategie heurystyczne (rozdz.~\ref{sec:baseline}) na tych samych, stałych ziarnach
+ewaluacyjnych, a wynik jest powtarzalny w kilku niezależnych treningach.
+
+\subsection{Uzasadnienie zastosowania uczenia się ze wzmocnieniem}
+
+Wyżej wspomniana gra komputerowa podlega klasyfikacji jako problem uczenia się ze
+wzmocnieniem, ponieważ posiada określony stan w danej chwili czasu (agent go obserwuje
+-- np. położenie asteroid, łowców, power-upów, aktualna broń), agent wybiera akcję (obrót,
+ciąg, strzał) i otrzymuje nagrody (np. za każdą przeżytą sekundę) oraz kary (np. za utracone
+życie) za jej skutki.
+\begin{itemize}
+    \item \textbf{Decyzje sekwencyjne:} agent podejmuje decyzje w każdym kroku czasowym
+    (12,5 razy na sekundę gry): w którą stronę się obrócić, czy przyspieszyć, kiedy strzelać,
+    czy zmienić kurs, aby złapać power-up.
+    \item \textbf{Wpływ na przyszły stan:} ruch statku zmienia jego położenie względem
+    przeciwników, a zebranie power-upu zmienia jego życie i uzbrojenie, co wpływa na dalszą rozgrywkę.
+    \item \textbf{Znaczenie wyniku długoterminowego:} skutki decyzji są odroczone. Zestrzelenie
+    łowcy wymaga kilkunastu celnych strzałów, a opłaca się dopiero dziesiątki sekund później
+    (mniej obrażeń, dłuższe przeżycie). Ryzykowny manewr po power-up może dać chwilowy zysk,
+    ale skrócić grę. Liczy się więc sumaryczna nagroda w całym epizodzie.
+    \item \textbf{Uzasadnienie agenta uczącego się:} ręczne zaprogramowanie skutecznej strategii
+    jest trudne (sprawdzone heurystyki przeżywają ok.~40~s), a środowisko jest dynamiczne
+    i częściowo losowe. Agent uczący się potrafi odkryć takie zachowania samodzielnie,
+    metodą prób i błędów.
+\end{itemize}
+
+% =====================================================================
+\section{Formalizacja problemu RL/MDP}
+
+\subsection{Agent i środowisko}
+
+\textbf{Środowisko} to gra Unity (scena \texttt{Level1}): nieskończona przestrzeń 2D,
+w której kamera podąża za statkiem. Elementy świata:
+\begin{itemize}
+    \item \textbf{asteroidy} trzech rozmiarów (duża: 30~HP, zderzenie 30~obrażeń;
+    średnia: 15~HP, 20~obrażeń; mała: 5~HP, 10~obrażeń). Zestrzelona duża lub średnia rozpada się
+    na mniejsze. Asteroidy pojawiają się tuż za krawędzią widoku i w ok.~87\% przypadków lecą
+    w miejsce, w którym będzie statek (celowanie z wyprzedzeniem), więc ucieczka w jedną stronę
+    nie chroni;
+    \item \textbf{asteroidy strzelające} (od ok.~20~s, coraz częstsze): przelatują obok statku
+    i strzelają do niego pociskami (8--10~obrażeń); przed strzałem sygnalizują ładowanie;
+    \item \textbf{łowcy} („Evil Eye”, od 35~s, później do 2 i 3 naraz): ścigają statek
+    (są od niego szybsi), krążą w odległości ok.~1 jednostki i strzelają (10~obrażeń);
+    mają 120~HP $\times$ mnożnik trudności, więc wymagają ok.~12 trafień podstawową bronią;
+    \item \textbf{power-upy}: apteczka (+25~HP) i bronie o poziomach (\emph{tier}) 1--4:
+    Single (35~obrażeń/s), Double (80), Triple (162, od 40~s), Quad (260, od 80~s).
+    Podniesienie broni zawsze ją \emph{zamienia} -- słabsza broń jest pułapką;
+    \item \textbf{rosnąca trudność}: z czasem rosną wytrzymałość asteroid (×6 po 4~minutach),
+    ich prędkość, obrażenia, liczba i częstotliwość pojawiania się oraz udział strzelających.
+\end{itemize}
+
+\textbf{Agent} steruje statkiem (100~HP, 1~s nietykalności po trafieniu, maks. prędkość
+1{,}6~jedn./s, bezwładność i hamulec). Startowa broń to Single Blaster (tier~1).
+
+\textbf{Interakcja} odbywa się przez most TCP (rozdz.~\ref{sec:bridge}). Jeden krok agenta:
+\begin{enumerate}
+    \item agent otrzymuje obserwację $o_t$ i wybiera akcję $a_t$;
+    \item gra symuluje $k=4$ klatki po $\Delta=0{,}02$~s (łącznie $0{,}08$~s czasu gry, 12{,}5 decyzji/s),
+    w każdej stosując $a_t$ (\emph{frame skip});
+    \item środowisko zwraca $o_{t+1}$, nagrodę $r_{t+1}$ (suma z tych klatek), flagi
+    \texttt{terminated}/\texttt{truncated} oraz słownik \texttt{info} ze statystykami.
+\end{enumerate}
+Symulacja jest krokowa (\emph{lockstep}): gra czeka na akcję, więc wynik nie zależy od szybkości
+komputera ani od czasu obliczeń agenta.
+
+\subsection{Stan lub obserwacja}
+
+\textbf{Stan środowiska} $s_t$ to pełny stan symulacji: pozycje, prędkości, HP i liczniki strzałów
+wszystkich obiektów, czas trudności, stan generatorów losowych. Agent \textbf{nie} obserwuje
+pełnego stanu: dostaje wektor $o_t\in\mathbb{R}^{182}$ opisujący otoczenie statku w promieniu
+$R=5$ jednostek (mniej więcej obszar ekranu), ograniczony do najbliższych obiektów.
+Problem jest więc formalnie częściowo obserwowalny (POMDP): nie są widoczne m.in. obiekty poza
+zasięgiem, obiekty ponad limit slotów, dokładne czasy do strzałów wrogów (widoczna jest tylko
+flaga ładowania) ani mechanizm doboru kolejnych przeciwników.
+
+Obserwacja jest \textbf{egocentryczna}: pozycje i prędkości są w układzie lokalnym statku
+($y$ -- do przodu wzdłuż dziobu, $x$ -- w prawo), co uniezależnia ją od kierunku lotu i ułatwia
+uogólnianie. Pozycje dzielone są przez $R$, prędkości (względem statku) przez $4$~jedn./s.
+Sloty każdego typu są posortowane od najbliższego obiektu; puste sloty wypełnione są zerami
+(cecha \obs{present}=0).
+
+\begin{center}
+\begin{tabular}{p{0.30\textwidth}p{0.60\textwidth}}
+\toprule
+Składowa obserwacji & Znaczenie \\
+\midrule
+statek (9 cech) & \obs{vel\_x, vel\_y} -- prędkość lokalna / prędkość maks.;
+\obs{ang\_vel} -- prędkość obrotu / maks.; \obs{hp} -- HP/100;
+\obs{weapon\_tier} -- tier/4; \obs{can\_fire} -- broń gotowa (0/1);
+\obs{cooldown} -- pozostała część przeładowania; \obs{invulnerable} -- chwilowa nietykalność;
+\obs{time} -- czas epizodu / 300~s (pośrednio poziom trudności) \\
+asteroidy (8 slotów × 10) & \obs{present, x, y, vx, vy, dist} (położenie i prędkość względem statku, odległość/$R$),
+\obs{size} -- rozmiar, \obs{hp} -- HP/100, \obs{shooter} -- czy strzela, \obs{charging} -- ładuje strzał \\
+pociski wrogów (8 × 6) & \obs{present, x, y, vx, vy, dist} \\
+łowcy (3 × 8) & \obs{present, x, y, vx, vy, dist, hp, charging} \\
+power-upy (3 × 7) & \obs{present, x, y, dist}, \obs{is\_health}, \obs{is\_weapon},
+\obs{tier\_delta} -- (tier power-upu $-$ tier obecnej broni)/3: $>0$ ulepszenie, $<0$ pułapka \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Łącznie $9 + 8\cdot10 + 8\cdot6 + 3\cdot8 + 3\cdot7 = 182$ wartości typu \texttt{float32}.
+Zakresy każdej cechy są wysyłane przez grę przy połączeniu i tworzą
+\texttt{observation\_space} (\texttt{Box}). Liczba slotów i zasięg są konfigurowalne.
+
+\subsection{Akcje}
+
+Akcja to trzy niezależne decyzje (przestrzeń \texttt{MultiDiscrete([3,3,2])}, 18 kombinacji):
+
+\begin{center}
+\begin{tabular}{p{0.30\textwidth}p{0.60\textwidth}}
+\toprule
+Akcja & Opis \\
+\midrule
+obrót $\in\{0,1,2\}$ & 0 -- w lewo, 1 -- bez obrotu, 2 -- w prawo \\
+ciąg $\in\{0,1,2\}$ & 0 -- hamowanie, 1 -- dryf, 2 -- ciąg do przodu \\
+strzał $\in\{0,1\}$ & 0 -- nie strzelaj, 1 -- strzelaj (gdy broń jest przeładowana) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Wszystkie 18 kombinacji jest dozwolonych w każdym stanie -- nie ma potrzeby maskowania akcji.
+Strzał w trakcie przeładowania nie ma efektu (agent widzi to w \obs{can\_fire}/\obs{cooldown}).
+Wartości spoza przestrzeni (np. obrót $=3$, zły kształt) środowisko odrzuca wyjątkiem.
+Dostępny jest też wariant ciągły \texttt{Box}$(-1,1)^3$ (\texttt{action\_mode='continuous'}),
+na razie niewykorzystywany w eksperymentach.
+
+\subsection{Funkcja nagrody}
+\label{sec:nagroda}
+
+Nagrodę liczy gra (komponent \texttt{RewardTracker}) jako sumę zdarzeń z czterech klatek kroku.
+Wszystkie wagi można zmienić z Pythona bez przebudowy gry, a gra raportuje każdą składową
+nagrody osobno, co pozwala porównywać różne kształty nagrody. Ogólna postać:
+\begin{equation}
+r_{t+1} = w_s\,\tau
+ + \kappa\!\!\sum_{a\in\mathcal{K}_t}\!\! R(a)
+ + \kappa_h R_h\, H_t
+ + w_{hh}\, D^{h}_t
+ - w_d\, D_t
+ + w_l\, L_t
+ + w_u\, \delta^{+}_t
+ - w_g\, \delta^{-}_t
+ - w_\text{death}\,\mathbb{1}[\text{śmierć}]
+\end{equation}
+gdzie $\tau=0{,}08$~s -- czas kroku, $\mathcal{K}_t$ -- asteroidy zestrzelone w kroku,
+$R(a)\in\{3,2,1\}$ -- nagroda za rozmiar asteroidy, $H_t$ -- zestrzeleni łowcy ($R_h=10$),
+$D^h_t$ -- obrażenia zadane łowcom, $D_t$ i $L_t$ -- utracone i odzyskane HP statku,
+$\delta^{\pm}_t$ -- zmiana poziomu broni w górę/w dół.
+
+Przebadano (i nadal badane są) cztery warianty wag. Tabela~\ref{tab:nagrody} zawiera ich wartości.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{0.30\textwidth}p{0.11\textwidth}p{0.11\textwidth}p{0.11\textwidth}p{0.13\textwidth}}
+\toprule
+Waga (nazwa w kodzie) & R1 bazowa & R2 & R3 & R4 łowca \\
+\midrule
+$w_s$ \texttt{survival\_per\_second} & 0,01 & 0,5 & \textbf{1} & 1 \\
+$\kappa$ \texttt{kill\_scale} (asteroidy) & 1 & 1 & 0 & 0 \\
+$\kappa_h$ \texttt{hunter\_kill\_scale} & 1 & 1 & 0 & 0,5 \\
+$w_{hh}$ \texttt{hunter\_hit\_per\_hp} & 0 & 0 & 0 & 0,05 \\
+$w_d$ \texttt{damage\_per\_hp} & 0,05 & 0,1 & 0 & 0,05 \\
+$w_l$ \texttt{heal\_per\_hp} & 0,02 & 0,02 & 0 & 0 \\
+$w_\text{death}$ \texttt{death\_penalty} & 10 & 10 & 0 & 0 \\
+$w_u$ / $w_g$ \texttt{tier\_upgrade/downgrade} & 1 / 1,5 & 1 / 1,5 & 0 / 0 & 0 / 0 \\
+\bottomrule
+\end{tabular}
+\caption{Warianty wag nagrody. R1 -- nagroda pierwotnie zaprojektowana dla gry; R2 -- większa waga
+przeżycia; R3 -- \emph{tylko} czas przeżycia (zwrot epizodu = liczba przeżytych sekund);
+R4 -- R3 uzupełnione o gęsty sygnał za trafianie łowców i karę za utracone HP.}
+\label{tab:nagrody}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Nagrody dodatnie:} przeżyty czas (we wszystkich wariantach), w R1/R2 także
+    zestrzelenia, leczenie i lepsza broń, w R4 trafienia i zestrzelenia łowców.
+    \item \textbf{Kary:} w R1, R2 i R4 -- utracone HP; w R1 i R2 także śmierć i gorsza broń.
+    W R3 nie ma kar: śmierć „kosztuje” utratę wszystkich przyszłych nagród za przeżycie.
+    \item \textbf{Kara za krok:} brak -- wręcz przeciwnie, każdy krok daje nagrodę za przeżycie,
+    bo celem jest jak najdłuższe przeżycie (kara za krok skłaniałaby do szybkiej śmierci).
+    \item \textbf{Ograniczenia:} twarde -- prędkość maksymalna, przeładowanie broni, nietykalność 1~s;
+    miękkie -- kary za obrażenia.
+    \item \textbf{Ryzyko niepożądanych zachowań:} w R1 nagroda za zestrzelenia dominuje nad nagrodą
+    za przeżycie (0,01~pkt/s), co -- jak pokazały eksperymenty -- prowadzi do „farmienia” asteroid
+    i szybkiej śmierci. R3 usuwa ten problem, ale nie daje żadnego sygnału, że warto walczyć
+    z łowcą; R4 dodaje taki sygnał (każdy celny strzał w łowcę jest nagradzany od razu). Nagroda
+    za trafienia mogłaby z kolei zachęcać do „przetrzymywania” łowcy zamiast szybkiego zestrzelenia
+    -- dlatego jest mała (cały pasek życia łowcy $\approx$ 6~pkt, czyli tyle, co 6~s przeżycia), a
+    w planie jest jej stopniowe wyłączenie (rozdz.~\ref{sec:plan}).
+\end{itemize}
+
+\subsection{Warunki zakończenia epizodu}
+
+\begin{itemize}
+    \item \textbf{Zakończenie (\texttt{terminated=True})} -- śmierć statku (HP spada do 0 po
+    zderzeniu z asteroidą lub łowcą albo trafieniu pociskiem). To jedyny stan terminalny MDP.
+    \item \textbf{Przerwanie (\texttt{truncated=True})} -- przekroczenie limitu czasu
+    \texttt{max\_episode\_seconds} = 300~s (3750 kroków). To \emph{nie} jest stan
+    terminalny gry -- przy liczeniu przewag (GAE) agent dolicza wtedy $\gamma V(s_T)$
+    (\emph{bootstrap}), a nie przyjmuje 0.
+\end{itemize}
+
+\subsection{Założenia i ograniczenia środowiska}
+
+\begin{itemize}
+    \item Świat jest nieskończony (brak ścian) -- jedynym ograniczeniem ruchu jest fizyka statku.
+    \item Obserwacja jest ograniczona do 5 jednostek i stałej liczby slotów (POMDP); historia nie
+    jest podawana (brak \emph{frame stacking} i sieci rekurencyjnej).
+    \item Czas jest dyskretyzowany ($\Delta=0{,}02$~s, decyzja co 0{,}08~s).
+    \item Środowisko jest deterministyczne przy danym ziarnie i ciągu akcji -- losowość pochodzi
+    wyłącznie z ziarna epizodu. Logika gry używa stałych proporcji widoku 16:9, więc przebieg nie
+    zależy od rozdzielczości okna ani od trybu bez grafiki.
+    \item Elementy czysto wizualne (efekty cząsteczkowe, migotanie, HUD) nie wpływają na dynamikę.
+    \item Na potrzeby \emph{curriculum} gra przyjmuje opcje epizodu: czas pojawienia się pierwszego
+    łowcy (\texttt{hunter\_first\_spawn}) i mnożnik jego HP (\texttt{hunter\_health\_scale}).
+    Bez tych opcji gra działa według normalnych zasad i w takich warunkach odbywa się każda ewaluacja.
+\end{itemize}
+
+% =====================================================================
+\section{Implementacja}
+
+\subsection{Struktura repozytorium}
+
+{\small
+\begin{verbatim}
+AsteroidsRL/
+|-- game/                       projekt Unity 6 (gra = środowisko)
+|   |-- Assets/_Scripts/RLPlayer/  PythonBridge, ObservationCollector,
+|   |                              RewardTracker, EpisodeManager, ScriptedBrain
+|   |-- Assets/_Scripts/Utility/   spawnery, DifficultyDirector, GameView
+|   |-- Assets/Scenes/Level1.unity scena z obiektem RLBridge
+|   |-- AgentScripts/BuildGame.cs  budowanie gry (Build/Asteroids.exe)
+|   |-- python/asteroids_rl/       pakiet: env.py (Gymnasium), connection.py,
+|   |                              agents.py (baseline'y), replay.py, viewer.py
+|   |-- python/scripts/            check_env, run_baselines, replay, replay_gui
+|   |-- results/baselines.csv      wyniki agentów bazowych
+|   `-- Replaye.bat                przeglądarka replayów (okno)
+|-- ppo/                        PPO od zera (NumPy)
+|   |-- ppo/                       nn, distributions, buffer, normalization,
+|   |                              agent, trainer, envs, experiments, plots
+|   |-- configs/                   specyfikacje treningów (JSON)
+|   |-- scripts/                   train, evaluate, report_figures
+|   |-- eksperyment.py             eksperymenty (single/compare/sweep/grid)
+|   `-- tests/test_ppo.py          testy gradientów, GAE, checkpointów, CartPole
+|-- report/                     ten raport (LaTeX, wykresy, zrzuty)
+`-- README.md
+\end{verbatim}
+}
+
+\subsection{Środowisko}
+\label{sec:bridge}
+
+\textbf{Most Unity--Python.} Komponent \texttt{PythonBridge} (obiekt \texttt{RLBridge} w scenie)
+otwiera serwer TCP na \texttt{127.0.0.1:5005} (port zmienialny argumentem \texttt{-rlPort}).
+Każda wiadomość to 4 bajty długości (little-endian) + JSON w UTF-8; na każdą komendę gra
+odpowiada dokładnie jedną wiadomością:
+
+\begin{center}
+\begin{tabular}{p{0.32\textwidth}p{0.58\textwidth}}
+\toprule
+Komenda (Python $\to$ Unity) & Odpowiedź \\
+\midrule
+\texttt{hello} + konfiguracja ($\Delta$, frame skip, limit czasu, sloty, zasięg) &
+opis obserwacji (nazwy, zakresy, sloty), akcji, składowych i wag nagrody \\
+\texttt{reset} + ziarno + opcje (wagi nagrody, limit czasu, opcje łowców, autopilot) &
+obserwacja początkowa, \texttt{info} \\
+\texttt{step} + \texttt{[obrót, ciąg, strzał]} &
+\texttt{obs}, \texttt{reward}, \texttt{terminated}, \texttt{truncated}, \texttt{info} \\
+\texttt{close} & potwierdzenie; gra wraca do normalnego trybu \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Po połączeniu most przejmuje sterowanie statkiem, wyłącza automatyczny reset, ustawia stały
+krok czasu i pracuje w trybie lockstep: po komendzie \texttt{step} gra liczy dokładnie $k$ klatek,
+zbiera obserwację i nagrodę i czeka na kolejną komendę. Bez połączonego klienta gra działa
+normalnie (sterowanie człowieka).
+
+\textbf{Inicjalizacja epizodu} (\texttt{reset}): statek wraca na środek z pełnym HP i bronią
+startową, usuwane są wszystkie asteroidy, pociski, łowcy i power-upy, zerowany jest zegar trudności
+i nagrody, kamera wraca do pozycji startowej, a generatory losowe gry dostają ziarno epizodu.
+Po stronie Pythona \texttt{reset(seed=s)} ustawia generator, z którego losowane są ziarna
+kolejnych epizodów, więc cała seria epizodów jest odtwarzalna.
+
+\textbf{Wykonanie kroku} (\texttt{step}): walidacja akcji, przesłanie jej do gry, odebranie wyniku.
+Nagrodę liczy \texttt{RewardTracker} ze zdarzeń gry, obserwację buduje \texttt{ObservationCollector}.
+Słownik \texttt{info} zawiera m.in.: czas epizodu, HP, broń, etap trudności, liczby zestrzelonych
+asteroid i łowców, obrażenia zadane łowcom, trafienia i obrażenia statku, zebrane power-upy,
+oddane strzały oraz składowe nagrody.
+
+\textbf{Weryfikacja} (\texttt{game/python/scripts/check\_env.py}): zgodność z API Gymnasium,
+zakresy obserwacji, odrzucanie niedozwolonych akcji, \textbf{pełna powtarzalność} (ten sam seed
+i ciąg akcji daje identyczne obserwacje co do bitu), terminacja po śmierci, przerwanie po limicie,
+zgodność sumy nagród z sumą składowych, zmiana wag nagrody -- wszystkie testy przechodzą.
+
+\textbf{Szybkość symulacji.} W edytorze Unity gra liczy ok.~110~kroków/s. Do długich treningów
+gra jest budowana jako aplikacja Windows i uruchamiana \emph{bez grafiki}
+(\texttt{-batchmode -nographics}) w kilku instancjach na różnych portach. Przy 8 instancjach
+(procesor 8-rdzeniowy) uczenie osiąga ok.~2500--3000 kroków/s, czyli ok.~25$\times$ szybciej niż
+w edytorze; 20~mln kroków zajmuje ok.~3~godziny.
+
+\textbf{Determinizm.} Epizod zależy wyłącznie od ziarna i ciągu akcji -- również niezależnie od tego,
+co działo się wcześniej w tej samej sesji gry. Wymagało to kilku poprawek w grze (m.in. stała
+kolejność aktualizacji obiektów i rozstrzygania kolizji, czas w podwójnej precyzji, stałe proporcje
+widoku 16:9 w logice gry). Dzięki temu nagrania z edytora odtwarzają się identycznie w buildzie
+bez grafiki i odwrotnie.
+
+\subsection{Zapis i odtwarzanie przebiegu gry (replay)}
+\label{sec:replay}
+
+Dzięki determinizmowi epizod można zapisać jak partię szachów: pozycja startowa (ziarno epizodu,
+konfiguracja, wagi nagrody, opcje gry) i lista ruchów. Plik \texttt{*.replay.jsonl.gz} (JSON Lines,
+skompresowany) zawiera nagłówek, jeden rekord na krok (akcja, nagroda i jej składowe, suma kontrolna
+obserwacji, wybrane statystyki, opcjonalnie pełny stan świata) i stopkę z wynikiem.
+Podczas treningu zapisywany jest jeden epizod co 50 aktualizacji oraz pierwszy epizod każdej
+ewaluacji, z metadanymi (numer aktualizacji i kroku uczenia).
+
+Nagrania można obejrzeć na trzy sposoby:
+\begin{itemize}
+    \item \textbf{przeglądarka replayów} (\texttt{game/Replaye.bat}, rys.~\ref{fig:gui}) -- okno
+    z listą nagrań z katalogu wyników (sortowanie po aktualizacji, zwrocie, czasie gry, liczbie
+    zestrzeleń), szczegółami i przyciskami: podgląd, odtworzenie w grze, eksport do GIF;
+    \item \textbf{podgląd bez Unity} (\texttt{replay.py view}) -- animacja zapisanych stanów
+    (matplotlib) z pauzą, przewijaniem i zmianą tempa;
+    \item \textbf{odtworzenie w grze} (\texttt{replay.py unity}) -- ponowna symulacja w Unity
+    z tym samym ziarnem i akcjami, z kontrolą sum kontrolnych w każdym kroku (wykrywa rozjazd,
+    np. po zmianie gry).
+\end{itemize}
+
+\subsection{Agent bazowy}
+\label{sec:baseline}
+
+Zaimplementowano kilku agentów bazowych (\texttt{game/python/asteroids\_rl/agents.py}):
+\begin{itemize}
+    \item \textbf{random} -- losowa akcja z jednostajnego rozkładu w każdym kroku (dolna granica);
+    \item \textbf{idle} -- nic nie robi (pokazuje, jak szybko ginie bierny statek);
+    \item \textbf{thrust\_shoot} -- stale leci prosto i strzela (test prostych exploitów);
+    \item \textbf{heuristic} -- reguły działające \emph{na tej samej obserwacji co agent RL}:
+    unik zbliżających się obiektów, celowanie i strzał do najbliższego łowcy/asteroidy,
+    zbieranie lepszej broni i apteczek; główny, uczciwy punkt odniesienia;
+    \item \textbf{unity\_heuristic} -- heurystyka wbudowana w grę, z dostępem do \emph{pełnego stanu}
+    (celowanie z wyprzedzeniem, przewidywanie kolizji); górny punkt odniesienia bez uczenia.
+\end{itemize}
+
+Wyniki (10 epizodów na agenta, te same ziarna 1000--1009, limit 300~s, nagroda R1):
+\begin{center}
+\small
+\begin{tabular}{p{0.20\textwidth}p{0.17\textwidth}p{0.16\textwidth}p{0.11\textwidth}p{0.09\textwidth}p{0.11\textwidth}}
+\toprule
+Agent & Czas przeżycia [s] & Zwrot (R1) & Asteroidy & Łowcy & Maks. czas [s] \\
+\midrule
+random          & 16,1 $\pm$ 4,1  & $-12{,}4 \pm 4{,}4$  & 1,3  & 0,0 & 23,3 \\
+idle            & 11,1 $\pm$ 2,6  & $-14{,}9 \pm 0{,}4$  & 0,0  & 0,0 & 15,6 \\
+thrust\_shoot   & 34,3 $\pm$ 6,6  & $-10{,}4 \pm 2{,}9$  & 2,0  & 0,0 & 45,2 \\
+heuristic       & 37,5 $\pm$ 10,3 & $-0{,}6 \pm 12{,}4$  & 7,5  & 0,0 & 48,0 \\
+unity\_heuristic& 41,6 $\pm$ 14,4 & $35{,}2 \pm 39{,}6$  & 26,9 & 0,3 & 70,6 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Żaden agent bazowy nie przeżywa dłużej niż ok.~70~s, a wszystkie epizody kończą się śmiercią.
+
+\subsection{Agent uczący się}
+
+Agentem jest \textbf{PPO} z przycinaną funkcją celu \cite{ppo} i estymacją przewag GAE \cite{gae},
+zaimplementowany od zera w NumPy (ręczna propagacja wsteczna, własny optymalizator Adam).
+Implementacja zachowuje semantykę kodu z laboratorium „Algorytmy DQN i PPO” (osobne sieci aktora
+i krytyka, GAE, przycinanie, bonus entropii, obcinanie normy gradientu, liniowy spadek współczynnika
+uczenia) i została z nim porównana na CartPole: liczba kroków do progu 195 dla $\epsilon=0{,}2$
+wyniosła $9\,084 \pm 854$ (kod z laboratorium: $9\,600 \pm 1\,468$, 3 ziarna).
+
+\textbf{Wejście i wyjście modeli.} Wejście obu sieci to wektor obserwacji (182 liczby, znormalizowane
+już przez grę). \textbf{Aktor} to MLP $182 \to 128 \to 128 \to 8$ (aktywacja tanh), którego wyjście
+dzieli się na trzy głowice softmax (3 + 3 + 2 logity) -- po jednym rozkładzie kategorycznym na każdy
+wymiar akcji; $\log\pi(a|s)=\sum_i \log\pi_i(a_i|s)$, a entropia jest sumą entropii głowic.
+Ostatnia warstwa aktora jest inicjalizowana małymi wagami (skala 0,01), więc polityka startuje
+blisko jednostajnej. \textbf{Krytyk} to MLP $182 \to 128 \to 128 \to 1$ zwracający $V(s)$.
+Łącznie 81~tys. parametrów.
+
+\textbf{Uczenie.} W każdej aktualizacji 8 instancji gry zbiera po 1024 kroki (razem 8192 przejścia).
+Nagrody są dzielone przez bieżące odchylenie standardowe zdyskontowanego zwrotu
+(\emph{reward scaling}), co stabilizuje krytyka przy różnych wariantach nagrody. Przewagi liczone są
+metodą GAE z rozróżnieniem zakończenia i przerwania epizodu, a następnie normalizowane w rolloucie.
+Funkcja celu aktora to
+$L^{CLIP}=\mathbb{E}\big[\min(\rho_t \hat A_t,\ \mathrm{clip}(\rho_t,1-\epsilon,1+\epsilon)\hat A_t)\big]
++ c_e\,\mathcal{H}[\pi]$, krytyk minimalizuje błąd średniokwadratowy względem zwrotów GAE.
+Po każdej aktualizacji zapisywane są diagnostyki: przybliżona dywergencja KL, odsetek przyciętych
+próbek, entropia (łącznie i dla każdej głowicy), wariancja wyjaśniona krytyka, normy gradientów.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.40\textwidth}p{0.20\textwidth}p{0.30\textwidth}}
+\toprule
+Parametr & Wartość & Uwagi \\
+\midrule
+liczba instancji gry / kroki na instancję & 8 / 1024 & 8192 próbek na aktualizację \\
+epoki / minibatch & 10 / 512 & \\
+współczynnik uczenia aktora / krytyka & $3\cdot10^{-4}$ / $10^{-3}$ & liniowo do zera \\
+$\gamma$ & 0,995--0,997 & horyzont $\approx$ 16--27~s gry \\
+$\lambda$ (GAE) & 0,95 & \\
+$\epsilon$ (przycinanie) & 0,2 & \\
+$c_e$ (entropia) & 0,01 $\to$ 0,001 & liniowo \\
+obcinanie normy gradientu & 0,5 & \\
+warstwy ukryte & [128, 128], tanh & aktor i krytyk osobno \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Infrastruktura uczenia.} Trener zapisuje: specyfikację przebiegu, przebieg uczenia
+(\texttt{progress.csv}), każdy epizod (\texttt{episodes.csv}), ewaluacje (\texttt{eval.csv},
+10 epizodów na stałych ziarnach 1000--1009, polityka deterministyczna, zawsze na normalnych zasadach
+gry), checkpointy (co 50 aktualizacji, najlepszy i ostatni) oraz replaye. Trening można wznowić
+z checkpointu (\texttt{--resume}) albo rozpocząć od wag innego modelu z nową nagrodą
+(\texttt{--init}, douczanie). Opcja \texttt{run.curriculum} zmienia opcje gry według liczby
+wykonanych kroków (np. najpierw łowca wcześniej i słabszy). Moduł \texttt{experiments.py} uruchamia
+porównania wariantów, przeglądy parametrów i siatki na wielu ziarnach (jak skrypt z laboratorium).
+
+% =====================================================================
+\section{Plan eksperymentów}
+\label{sec:plan}
+
+Rozwiązanie działa: agent PPO uczy się w grze i po treningu przeżywa ponad dwukrotnie dłużej
+niż najlepsza heurystyka. \textbf{Agent jest jednak nadal w trakcie uczenia}, a wypracowanie
+strategii bliskiej optymalnej wymaga dalszego dopracowania -- przede wszystkim walki z łowcami,
+które są obecnie główną przyczyną śmierci agenta. Temu służą poniższe eksperymenty.
+Kolumna „Status” opisuje stan na dzień oddania tej wersji raportu.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.20\textwidth}p{0.27\textwidth}p{0.27\textwidth}p{0.16\textwidth}}
+\toprule
+Eksperyment & Co jest zmieniane? & Co jest mierzone? & Status \\
+\midrule
+E1: PPO a agenci bazowi & agent (random, heuristic, unity\_heuristic, PPO) & czas przeżycia, zestrzelenia (te same ziarna ewaluacyjne) & wstępnie wykonany (1 ziarno) \\
+E2: kształt nagrody & wagi nagrody R1, R2, R3 (tab.~\ref{tab:nagrody}) & czas przeżycia, zestrzelenia, styl gry & wykonany wstępnie (1 ziarno) \\
+E3: walka z łowcą & nagroda R4 + curriculum łowcy (wcześniej i słabszy, potem normalny), douczanie z R3 & zestrzeleni łowcy / epizod, czas przeżycia na normalnych zasadach & w trakcie \\
+E4: usunięcie kształtowania & douczanie z R4 z powrotem na R3 & czy agent nadal walczy z łowcą, gdy trafienia nie są nagradzane & planowany \\
+E5: hiperparametry PPO & $\gamma$ (0,99 / 0,995 / 0,999), $c_e$, $\epsilon$, rozmiar sieci & szybkość uczenia, końcowy czas przeżycia, stabilność między ziarnami & planowany \\
+E6: obserwacja & frame skip (2/4/8), liczba slotów, zasięg czujników & końcowy wynik, szybkość uczenia & planowany \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Ustalenia wspólne dla eksperymentów:}
+\begin{itemize}
+    \item \textbf{Budżet uczenia:} 20--35~mln kroków na trening (ok.~3--4,5~h na 8 instancjach gry;
+    przy średniej długości epizodu 60--90~s to ok.~30--50 tys. epizodów). Przeglądy
+    hiperparametrów (E5, E6) -- krótsze treningi (ok.~10~mln kroków), bo krzywe wypłaszczają się
+    po ok.~10~mln kroków.
+    \item \textbf{Powtórzenia:} każdy wariant w końcowej wersji -- co najmniej 3 niezależne treningi
+    (ziarna 0, 1, 2); wyniki jako średnia $\pm$ odchylenie standardowe. Obecne wyniki wstępne
+    pochodzą z jednego ziarna.
+    \item \textbf{Ewaluacja:} co 20--25 aktualizacji, 10 epizodów na stałych ziarnach 1000--1009
+    (oddzielonych od ziaren treningowych), polityka deterministyczna (argmax), normalne zasady gry.
+    Końcowa ocena najlepszego modelu -- na większym zbiorze ziaren (np. 1000--1049).
+    \item \textbf{Metryki:} średni czas przeżycia (główna), zestrzeleni łowcy i asteroidy na epizod,
+    obrażenia, zebrane bronie i apteczki, osiągnięty etap trudności, celność (zestrzelenia/strzały).
+    Zwrot epizodu porównujemy tylko w obrębie jednego wariantu nagrody.
+    \item \textbf{Porównanie z agentem bazowym:} na tych samych ziarnach ewaluacyjnych i z tym samym
+    limitem czasu (300~s), dodatkowo nagrania wybranych epizodów (replaye).
+\end{itemize}
+
+% =====================================================================
+\section{Wyniki wstępne}
+\label{sec:wyniki}
+
+Poniższe wyniki pochodzą z pierwszych treningów (jedno ziarno) i będą uzupełnione o powtórzenia.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{0.30\textwidth}p{0.14\textwidth}p{0.16\textwidth}p{0.12\textwidth}p{0.12\textwidth}}
+\toprule
+Wariant & Kroki uczenia & Czas przeżycia [s] & Najlepsza ewal. [s] & Asteroidy \\
+\midrule
+random & -- & 16,1 & -- & 1,3 \\
+heuristic & -- & 37,5 & -- & 7,5 \\
+unity\_heuristic (pełny stan) & -- & 41,6 & -- & 26,9 \\
+PPO, nagroda R1 & 20 mln & 30,1 & 41 & 9,4 \\
+PPO, nagroda R2 & 20 mln & 62,0 & 79,2 & 5,1 \\
+PPO, nagroda R3 & 35 mln & \textbf{97,6 $\pm$ 22,1} & \textbf{109,0} & 3,2 \\
+\bottomrule
+\end{tabular}
+\caption{Czas przeżycia w ewaluacji (10 epizodów, ziarna 1000--1009) na końcu treningu.
+Wszystkie epizody wszystkich agentów kończą się śmiercią przed limitem 300~s.}
+\label{tab:wyniki}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/porownanie_nagrod_czas.pdf}
+\caption{Czas przeżycia w ewaluacji w trakcie uczenia dla trzech wariantów nagrody
+(cienkie linie -- pojedyncze ewaluacje, grube -- średnia z 5 kolejnych) na tle agentów bazowych.}
+\label{fig:porownanie}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/krzywa_uczenia.pdf}
+\caption{Krzywa uczenia wariantu R3: czas każdego epizodu treningowego (punkty) i średnia ruchoma.}
+\label{fig:krzywa}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/ppo_diagnostyka.pdf}
+\caption{Diagnostyka PPO dla wariantu R3: dywergencja KL i odsetek przyciętych próbek pozostają małe
+(stabilne aktualizacje), entropia polityki stopniowo maleje, a krytyk wyjaśnia prawie całą wariancję zwrotów.}
+\label{fig:diag}
+\end{figure}
+
+\textbf{Walka z łowcą (E3, w trakcie).} Przy nagrodzie R3 agent praktycznie nie zestrzeliwał łowców
+(średnio 0 na epizod): łowca wymaga kilkunastu trafień w szybki, krążący cel, a korzyść pojawia się
+dopiero po kilkudziesięciu sekundach. Trwa douczanie najlepszego modelu R3 z nagrodą R4 i curriculum
+(etap~1: łowca po 3~s z 30\% HP; etap~2: po 10~s z 60\% HP; etap~3: po 20~s z pełnym HP;
+etap~4: normalne zasady). Już po ok.~5~mln kroków agent zestrzeliwał średnio ponad 1 łowcę na epizod
+(rys.~\ref{fig:lowca}), wcześniej -- praktycznie nigdy. Na normalnych zasadach gry czas przeżycia
+chwilowo spadł (do ok.~70~s) -- agent zmienia strategię z unikania na walkę; końcowy wynik zostanie
+podany po zakończeniu treningu.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/lowca_douczanie.pdf}
+\caption{Douczanie z nagrodą R4 i curriculum łowcy (trening w toku): zestrzeleni łowcy na epizod
+i czas epizodu (średnie ruchome z 200 epizodów); linie przerywane -- zmiana etapu curriculum.}
+\label{fig:lowca}
+\end{figure}
+
+% =====================================================================
+\section{Analiza i wnioski (wstępne)}
+
+\begin{itemize}
+    \item \textbf{Agent uczący się działa lepiej niż agenci bazowi.} Najlepszy wariant (R3) przeżywa
+    średnio 97,6~s, czyli 2,6$\times$ dłużej niż heurystyka działająca na tej samej obserwacji (37,5~s)
+    i 2,3$\times$ dłużej niż heurystyka gry z dostępem do pełnego stanu (41,6~s).
+    \item \textbf{Kształt nagrody decyduje o strategii.} Przy nagrodzie R1 agent nauczył się
+    przede wszystkim zestrzeliwać asteroidy (9,4 na epizod), ale przeżywał krócej niż heurystyki --
+    nagroda za przeżycie (0,01~pkt/s) była zaniedbywalna wobec nagród za zestrzelenia. Zwiększenie
+    wagi przeżycia (R2) podwoiło czas gry, a nagroda wyłącznie za przeżycie (R3) dała najlepszy wynik
+    już po 2~mln kroków. Agent R3 strzela najwięcej, ale trafia najmniej: strzela, żeby oczyścić drogę,
+    a nie dla punktów.
+    \item \textbf{Przebieg uczenia.} Czas przeżycia rośnie szybko przez pierwsze ok.~10~mln kroków,
+    potem wolniej. Aktualizacje są stabilne (KL $<$ 0,01, mało przyciętych próbek), a krytyk
+    dobrze przewiduje zwrot (wariancja wyjaśniona $\approx$ 0,99).
+    \item \textbf{Najtrudniejsze elementy środowiska.} Łowcy (szybsi od statku, wymagają skupionego ognia)
+    oraz rosnąca wytrzymałość asteroid -- bez lepszej broni agent nie nadąża z ich niszczeniem.
+    Problem z łowcą to typowy problem eksploracji i przypisania zasługi (\emph{credit assignment}):
+    bez pośredniego sygnału PPO nie odkrywa, że opłaca się go zestrzelić.
+    \item \textbf{Niepożądane zachowania:} „farmienie” asteroid przy nagrodzie R1 (opisane wyżej)
+    i unikanie łowców zamiast walki przy R3.
+    \item \textbf{Strategia nie jest jeszcze optymalna.} Agent ginie w każdym epizodzie, zwykle
+    w starciu z łowcą albo przy wysokim poziomie trudności. Dalsze kroki (rozdz.~\ref{sec:plan}):
+    dokończenie eksperymentu z łowcą, sprawdzenie, czy wyuczona walka utrzymuje się po usunięciu
+    nagród pomocniczych, dobór hiperparametrów i powtórzenia na kilku ziarnach.
+    \item \textbf{Ograniczenia:} częściowa obserwowalność (zasięg 5 jednostek, stała liczba slotów,
+    brak historii), wyniki z jednego ziarna, ręcznie dobierane wagi nagrody.
+\end{itemize}
+
+% =====================================================================
+\section{Zrzuty ekranu i materiały wideo}
+\label{sec:media}
+
+\zrzut{screens/gra_rozgrywka.png}{0.85}{Rozgrywka: statek, asteroidy (w tym strzelające), power-up
+i interfejs (pasek życia, czas, etap trudności).}{Zrzut z gry w trakcie rozgrywki: kilka asteroid,
+pociski, widoczny pasek HP i licznik czasu; najlepiej z power-upem broni na ekranie.}{fig:gra}
+
+\zrzut{screens/gra_lowca.png}{0.85}{Łowca („Evil Eye”) atakujący statek -- przeciwnik szybszy
+od statku, krążący wokół niego i strzelający.}{Zrzut z łowcą blisko statku (najlepiej z napisem
+HUNTER INCOMING albo w momencie ładowania strzału).}{fig:lowca_screen}
+
+\zrzut{screens/replay_gui.png}{0.95}{Przeglądarka replayów (\texttt{Replaye.bat}): lista nagrań
+z treningu z numerem aktualizacji, czasem gry i zwrotem, panel szczegółów i przyciski odtwarzania.}{Okno
+przeglądarki z wczytanym katalogiem wyników (\texttt{ppo/wyniki}), posortowane po czasie gry,
+z zaznaczonym jednym nagraniem.}{fig:gui}
+
+\zrzut{screens/replay_podglad.png}{0.75}{Podgląd nagrania bez Unity (\texttt{replay.py view}):
+odtworzenie zapisanych stanów gry.}{Okno podglądu matplotlib w trakcie odtwarzania nagrania
+z łowcą.}{fig:podglad}
+
+\zrzut{screens/replay_unity.png}{0.85}{Odtworzenie nagrania z treningu w grze (napis REPLAY
+z numerem aktualizacji).}{Gra w edytorze Unity podczas odtwarzania nagrania przyciskiem
+„Odtwórz w Unity” (widoczny napis REPLAY / aktualizacja \dots).}{fig:replay_unity}
+
+\zrzut{screens/trening.png}{0.95}{Trening na 8 instancjach gry bez grafiki: postęp uczenia w konsoli.}{Okno
+terminala z logiem treningu (wiersze \texttt{upd ... | zwrot ... | KL ...}, wpisy ewaluacji
+i zmiany etapu curriculum); opcjonalnie Menedżer zadań z 8 procesami Asteroids.exe.}{fig:trening}
+
+\medskip
+\textbf{Materiały wideo:}
+
+\wideo{W1: agent przed i po treningu}{Ten sam seed ewaluacyjny: polityka z początku treningu (ginie po
+ok.~30~s) i najlepszy model R3 (ok.~100~s).}{\todo{link}}
+\wideo{W2: najlepszy epizod}{Najdłuższy epizod z treningu R3 (167~s) odtworzony w grze.}{\todo{link}}
+\wideo{W3: walka z łowcą}{Agent po douczaniu z nagrodą R4 zestrzeliwuje łowcę.}{\todo{link}}
+
+% =====================================================================
+\section{Instrukcja uruchomienia}
+
+\textbf{Wymagania:} Windows, Unity 6 (6000.5), Python $\ge$ 3.10.
+
+{\small
+\begin{verbatim}
+git clone https://github.com/LOGIN/AsteroidsRL
+cd AsteroidsRL\ppo
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt      # numpy, gymnasium, matplotlib + pakiet gry
+\end{verbatim}
+}
+
+\begin{enumerate}
+    \item \textbf{Gra:} otworzyć \texttt{game/} w Unity i zbudować grę
+    (\texttt{AgentScripts/BuildGame.cs} albo \emph{File $\to$ Build}) do \texttt{game/Build/Asteroids.exe}.
+    Do krótkich testów wystarczy scena \texttt{Level1} w trybie Play (port 5005).
+    \item \textbf{Trening} -- gra uruchamia się sama w 8 instancjach bez grafiki. Wyniki trafiają do
+    \texttt{ppo/wyniki/<przebieg>/}: \texttt{progress.csv}, \texttt{episodes.csv}, \texttt{eval.csv},
+    \texttt{checkpoints/}, \texttt{replays/}, \texttt{summary.json}.
+    \item \textbf{Pozostałe polecenia} (z katalogu \texttt{ppo}, poza ostatnim) -- poniżej.
+\end{enumerate}
+
+{\small
+\begin{verbatim}
+# długie polecenia podzielono na wiersze dla czytelności
+# trening (R3, 35 mln kroków)
+python -m scripts.train --config configs/asteroids_tylko_przetrwanie.json
+    --steps 35000000 --seed 0 --out wyniki/r3/seed0
+# wznowienie / douczanie z innego modelu
+python -m scripts.train --resume wyniki/r3/seed0/checkpoints/upd000750.npz
+    --steps 35000000
+python -m scripts.train --config configs/asteroids_lowca.json
+    --init wyniki/r3/seed0/checkpoints/best.npz --steps 25000000
+    --out wyniki/r4/seed0
+# ewaluacja checkpointu, eksperymenty, wykresy do raportu
+python -m scripts.evaluate wyniki/r3/seed0/checkpoints/best.npz --episodes 10
+python eksperyment.py
+python -m scripts.report_figures --runs wyniki --out ../report/figures
+# testy PPO; przeglądarka replayów (z katalogu głównego repozytorium)
+python -m tests.test_ppo
+game\Replaye.bat
+\end{verbatim}
+}
+
+% =====================================================================
+\section{Wsparcie AI}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.13\textwidth}p{0.19\textwidth}p{0.24\textwidth}p{0.34\textwidth}}
+\toprule
+Data & Narzędzie/model & Cel użycia & Zakres \\
+\midrule
+\textcolor{RLWarning}{\textbf{??.12.2026}} & Claude Code (Claude Opus 5.5) & konfiguracja Unity CLI; balans gry & strzelające asteroidy, krzywe trudności, testy balansu botami \\
+\textcolor{RLWarning}{\textbf{??.12.2026}} & Claude Code (Claude Opus 5.5) & poprawka balansu, nowy przeciwnik & celowanie asteroid z wyprzedzeniem, przeciwnik „łowca” \\
+12.12.2026 & Claude Code (Claude Opus 5.5) & most Unity--Python, dokumentacja & PythonBridge, obserwacje, nagroda, pakiet \texttt{asteroids\_rl}, testy, agenci bazowi \\
+13.12.2026 & Claude Code (Claude Opus 5.5) & replaye, determinizm & format replayów, nagrywanie i odtwarzanie, poprawki determinizmu gry \\
+\textcolor{RLWarning}{\textbf{??.12.2026}} & Claude Code (Claude Opus 5.5) & implementacja PPO & PPO w NumPy na podstawie kodu z laboratorium, eksperymenty, testy, porównanie z \texttt{rl\_deep.py} \\
+15--18.12.2026 & Claude Code (Claude Opus 5.5) & trening, analiza, przeglądarka replayów & build bez grafiki i wiele instancji, warianty nagrody R1--R4, curriculum łowcy, wykresy, repozytorium, ten raport \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\todo{ścieżki lub linki do zapisanych transkryptów rozmów}
+
+\todo{które elementy wygenerowane przez AI zostały samodzielnie sprawdzone, zmodyfikowane albo odrzucone
+-- np. decyzja o zmianie celu na przetrwanie, wybór wariantów nagrody, weryfikacja wyników w grze}
+
+% =====================================================================
+\phantomsection
+\addcontentsline{toc}{section}{Literatura}
+\begin{thebibliography}{9}
+\bibitem{sutton_barto}
+R. S. Sutton, A. G. Barto, \textit{Reinforcement Learning: An Introduction}, 2nd ed., MIT Press, 2018.
+\bibitem{ppo}
+J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov, \textit{Proximal Policy Optimization Algorithms},
+arXiv:1707.06347, 2017.
+\bibitem{gae}
+J. Schulman, P. Moritz, S. Levine, M. Jordan, P. Abbeel, \textit{High-Dimensional Continuous Control Using
+Generalized Advantage Estimation}, arXiv:1506.02438, 2015.
+\bibitem{curriculum}
+Y. Bengio, J. Louradour, R. Collobert, J. Weston, \textit{Curriculum Learning}, ICML, 2009.
+\bibitem{shaping}
+A. Y. Ng, D. Harada, S. Russell, \textit{Policy Invariance under Reward Transformations: Theory and
+Application to Reward Shaping}, ICML, 1999.
+\bibitem{gymnasium}
+M. Towers i in., \textit{Gymnasium: A Standard Interface for Reinforcement Learning Environments},
+arXiv:2407.17032, 2024. \url{https://gymnasium.farama.org}
+\bibitem{unity}
+Unity Technologies, \textit{Unity 6 Manual}, \url{https://docs.unity3d.com/Manual/}
+\bibitem{lab}
+Materiały do laboratorium „Algorytmy DQN i PPO”, przedmiot Uczenie się ze wzmocnieniem, WEiI PRz, 2026.
+\end{thebibliography}
+
+\end{document}
