@@ -6,7 +6,6 @@ Projekt z przedmiotu „Uczenie się ze wzmocnieniem” (WEiI PRz, 2026/2027).
 |---|---|
 | [`game/`](game/) | gra 2D w Unity 6 jako środowisko RL: most TCP Unity↔Python, pakiet `asteroids_rl` (Gymnasium), agenci bazowi, zapis i odtwarzanie replayów, przeglądarka replayów (`game/Replaye.bat`) |
 | [`ppo/`](ppo/) | implementacja PPO od zera (NumPy): aktor-krytyk, GAE, wiele instancji gry, eksperymenty, wykresy, curriculum |
-| [`report/`](report/) | raport (LaTeX) z wykresami |
 
 Szczegóły: [`game/README.md`](game/README.md) (środowisko) i [`ppo/README.md`](ppo/README.md) (uczenie).
 
