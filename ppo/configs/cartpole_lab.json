@@ -1,0 +1,7 @@
+{
+  "algo": "ppo",
+  "env": "cartpole",
+  "env_kw": {"max_steps": 200},
+  "cfg": {},
+  "run": {"thr": 195, "eval_episodes": 10}
+}

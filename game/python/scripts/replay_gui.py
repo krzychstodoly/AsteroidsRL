@@ -3,7 +3,7 @@
     python scripts/replay_gui.py [KATALOG]
 
 - wybór katalogu (domyślnie przeszukiwany rekurencyjnie, więc można wskazać np. cały katalog wyników
-  uczenia AsteroidsPPO/wyniki),
+  uczenia ppo/wyniki),
 - tabela nagrań: aktualizacja uczenia, ziarno, czas gry, zwrot, sposób zakończenia, zestrzelenia,
   sortowanie kliknięciem w nagłówek kolumny,
 - "Podgląd" - odtworzenie bez Unity (okno matplotlib; spacja pauza, strzałki przewijanie/prędkość, q wyjście),
@@ -70,7 +70,7 @@ def read_summary(path: Path) -> dict:
     meta = header.get("metadata", {}) or {}
     stats = footer.get("stats", {}) or {}
     end = ("śmierć" if footer.get("terminated") else "limit czasu" if footer.get("truncated") else "przerwany")
-    # ewaluacja w AsteroidsPPO zawsze startuje od ziarna run.eval_seed (domyślnie 1000)
+    # ewaluacja w ppo/ zawsze startuje od ziarna run.eval_seed (domyślnie 1000)
     if meta.get("evaluation") or (str(header.get("seed")) == "1000" and "update" in meta):
         end += " (ewal.)"
     return dict(
@@ -351,7 +351,7 @@ def main():
         start = Path(sys.argv[1])
     else:
         here = Path(__file__).resolve().parents[2]
-        wyniki = here.parent / "AsteroidsPPO" / "wyniki"
+        wyniki = here.parent / "ppo" / "wyniki"
         start = wyniki if wyniki.is_dir() else here / "replays"
     ReplayBrowser(start).mainloop()
 

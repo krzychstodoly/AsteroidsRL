@@ -1,0 +1,26 @@
+{
+  "algo": "ppo",
+  "env": "asteroids",
+  "env_kw": {
+    "executable": "../game/Build/Asteroids.exe",
+    "headless": true,
+    "ports": [5200, 5201, 5202, 5203, 5204, 5205, 5206, 5207],
+    "frame_skip": 4,
+    "max_episode_seconds": 300.0
+  },
+  "cfg": {
+    "n_envs": 8,
+    "hidden": [128, 128],
+    "lr": 0.0003, "lr_value": 0.001, "anneal_lr": true,
+    "gamma": 0.995, "gae_lambda": 0.95,
+    "n_steps": 1024, "n_epochs": 10, "minibatch": 512,
+    "clip_eps": 0.2,
+    "ent_coef": 0.01, "ent_coef_end": 0.001,
+    "norm_reward": true
+  },
+  "run": {
+    "eval_every": 20, "eval_episodes": 10,
+    "checkpoint_every": 50, "replay_every": 50,
+    "log_every": 5
+  }
+}

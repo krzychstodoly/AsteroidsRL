@@ -113,7 +113,7 @@ for epoch in range(1000):
 
 Oglądanie – program okienkowy: dwuklik w `Replaye.bat` (albo `python\.venv\Scripts\python.exe python\scripts\replay_gui.py [KATALOG]`).
 
-- Domyślnie otwiera katalog `../AsteroidsPPO/wyniki` i przeszukuje go razem z podkatalogami.
+- Domyślnie otwiera katalog `../ppo/wyniki` i przeszukuje go razem z podkatalogami.
 - Tabela pokazuje nagrania z numerem aktualizacji uczenia, ziarnem, czasem gry, zwrotem i zestrzeleniami. Kliknięcie nagłówka sortuje.
 - „Podgląd” odtwarza nagranie bez Unity (podwójne kliknięcie wiersza robi to samo).
 - „Odtwórz w Unity” odtwarza w grze z kontrolą zgodności; gra musi być w Play Mode.
